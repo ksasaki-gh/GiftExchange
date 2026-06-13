@@ -42,7 +42,17 @@ SwiftUIによるiOSアプリ開発の学習、および就職活動用ポート�
 
 ## スクリーンショット
 
-準備中
+### ホーム画面
+
+<img src="Docs/home.png" width="300">
+
+### イベント作成画面
+
+<img src="Docs/create_event.png" width="300">
+
+### 抽選結果画面
+
+<img src="Docs/result.png" width="300">
 
 ## 備考
 
