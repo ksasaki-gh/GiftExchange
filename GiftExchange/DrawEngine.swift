@@ -22,6 +22,31 @@ enum DrawError: LocalizedError {
 }
 
 struct DrawEngine {
+    struct CandidateEvaluation {
+        var ngMatches = 0
+        var wantedMatches = 0
+
+        func isPreferred(over other: CandidateEvaluation) -> Bool {
+            if ngMatches != other.ngMatches {
+                return ngMatches < other.ngMatches
+            }
+            return wantedMatches > other.wantedMatches
+        }
+
+        mutating func countMatches(for receiver: Participant, giftGenre: String) {
+            let wanted = receiver.wantedGenre.trimmingCharacters(in: .whitespacesAndNewlines)
+            let ng = receiver.ngGenre.trimmingCharacters(in: .whitespacesAndNewlines)
+            let gift = giftGenre.trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if !ng.isEmpty && ng == gift {
+                ngMatches += 1
+            }
+            if !wanted.isEmpty && wanted == gift {
+                wantedMatches += 1
+            }
+        }
+    }
+
     static func draw(
         participants: [Participant],
         previousResults: [DrawResult] = [],
@@ -32,7 +57,7 @@ struct DrawEngine {
         }
 
         var bestResults: [DrawResult] = []
-        var bestScore = Int.min
+        var bestEvaluation: CandidateEvaluation?
 
         for _ in 0..<3000 {
             let receivers = participants
@@ -40,7 +65,7 @@ struct DrawEngine {
 
             var results: [DrawResult] = []
             var isValid = true
-            var score = 0
+            var evaluation = CandidateEvaluation()
 
             for index in receivers.indices {
                 let receiver = receivers[index]
@@ -53,7 +78,7 @@ struct DrawEngine {
                 }
 
                 let giftGenre = giver.broughtGenre
-                score += scoreFor(receiver: receiver, giftGenre: giftGenre)
+                evaluation.countMatches(for: receiver, giftGenre: giftGenre)
 
                 results.append(
                     DrawResult(
@@ -74,10 +99,15 @@ struct DrawEngine {
                 continue
             }
             
-            if isValid && score > bestScore {
-                bestScore = score
-                bestResults = results
+            guard isValid else { continue }
+
+            // 同順位では、シャッフルで先に見つかった有効候補を保持する。
+            if let bestEvaluation, !evaluation.isPreferred(over: bestEvaluation) {
+                continue
             }
+
+            bestEvaluation = evaluation
+            bestResults = results
         }
 
         guard !bestResults.isEmpty else {
@@ -87,24 +117,6 @@ struct DrawEngine {
         return bestResults
     }
 
-    private static func scoreFor(receiver: Participant, giftGenre: String) -> Int {
-        var score = 0
-
-        let wanted = receiver.wantedGenre.trimmingCharacters(in: .whitespacesAndNewlines)
-        let ng = receiver.ngGenre.trimmingCharacters(in: .whitespacesAndNewlines)
-        let gift = giftGenre.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if !wanted.isEmpty && wanted == gift {
-            score += 20
-        }
-
-        if !ng.isEmpty && ng == gift {
-            score -= 100
-        }
-
-        return score
-    }
-    
     private static func isSamePattern(
         _ lhs: [DrawResult],
         _ rhs: [DrawResult]

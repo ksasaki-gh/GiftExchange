@@ -64,7 +64,7 @@ struct GroupDetailView: View {
 
                                 Text("持参：\(emptyText(participant.broughtGenre))")
                                 Text("希望：\(emptyText(participant.wantedGenre))")
-                                Text("NG：\(emptyText(participant.ngGenre))")
+                                Text("避けたいジャンル：\(emptyText(participant.ngGenre))")
                             }
                             .font(.subheadline)
                             .foregroundStyle(AppTheme.secondaryText(colorScheme))

@@ -85,9 +85,10 @@ struct ParticipantEditorView: View {
 
                         genrePickerRow(
                             icon: "xmark.circle.fill",
-                            title: "NG",
+                            title: "避けたいジャンル",
                             selection: $participant.ngGenre,
-                            color: AppTheme.pink(colorScheme)
+                            color: AppTheme.pink(colorScheme),
+                            note: "抽選時に可能な限り考慮します。"
                         )
                     }
                 }
@@ -128,7 +129,8 @@ struct ParticipantEditorView: View {
         icon: String,
         title: String,
         selection: Binding<String>,
-        color: Color
+        color: Color,
+        note: String? = nil
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
@@ -142,6 +144,12 @@ struct ParticipantEditorView: View {
                     .foregroundStyle(AppTheme.text(colorScheme))
 
                 Spacer()
+            }
+
+            if let note {
+                Text(note)
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.secondaryText(colorScheme))
             }
 
             Picker(title, selection: selection) {
