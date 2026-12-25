@@ -12,9 +12,22 @@ struct GroupDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     
-    @Query(sort: \GiftGroup.eventDate, order: .reverse) private var allGroups: [GiftGroup]
-    
-    @Bindable var group: GiftGroup
+    private struct SavedGroup {
+        // Keep the context alive while its models are displayed.
+        let context: ModelContext
+        let group: GiftGroup
+    }
+
+    private let initialGroup: GiftGroup
+    @State private var savedGroup: SavedGroup?
+
+    init(group: GiftGroup) {
+        initialGroup = group
+    }
+
+    private var group: GiftGroup {
+        savedGroup?.group ?? initialGroup
+    }
 
     @State private var errorMessage = ""
     @State private var showingError = false
@@ -81,6 +94,11 @@ struct GroupDetailView: View {
                     actionArea
                 }
                 .padding(.bottom, 30)
+            }
+        }
+        .onAppear {
+            if savedGroup == nil && !modelContext.hasChanges {
+                savedGroup = try? loadSavedGroup()
             }
         }
         .navigationTitle("")
@@ -262,13 +280,26 @@ struct GroupDetailView: View {
     }
 
     private func executeDraw(allowingHistory: Bool) {
-        let previous = group.results
-        let blocked = allowingHistory ? [] : pastResultsForSameMembers()
-        let newResults: [DrawResult]
+        let target: SavedGroup
+        let blocked: [[DrawResult]]
 
         do {
+            // A just-created group may still be waiting for autosave.
+            if modelContext.hasChanges {
+                try modelContext.save()
+            }
+            target = try loadSavedGroup()
+            blocked = allowingHistory ? [] : try pastResultsForSameMembers(as: target)
+        } catch {
+            showSaveError()
+            return
+        }
+
+        let previous = target.group.results
+        let newResults: [DrawResult]
+        do {
             newResults = try DrawEngine.draw(
-                participants: group.participants,
+                participants: target.group.participants,
                 previousResults: previous,
                 blockedResults: blocked
             )
@@ -281,19 +312,37 @@ struct GroupDetailView: View {
         }
 
         for result in newResults {
-            modelContext.insert(result)
+            target.context.insert(result)
         }
-        group.results = newResults
+        target.group.results = newResults
+        for result in previous {
+            target.context.delete(result)
+        }
 
         do {
-            try modelContext.save()
+            try target.context.save()
+            savedGroup = target
         } catch {
-            group.results = previous
-            for result in newResults {
-                modelContext.delete(result)
-            }
-            showError("抽選結果を保存できませんでした。以前の状態を保持しました。")
+            // The staging context has no autosave and is never displayed on failure.
+            showSaveError()
         }
+    }
+
+    private func loadSavedGroup() throws -> SavedGroup {
+        let context = ModelContext(modelContext.container)
+        context.autosaveEnabled = false
+        let id = initialGroup.persistentModelID
+        let descriptor = FetchDescriptor<GiftGroup>(
+            predicate: #Predicate { $0.persistentModelID == id }
+        )
+        guard let group = try context.fetch(descriptor).first else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return SavedGroup(context: context, group: group)
+    }
+
+    private func showSaveError() {
+        showError("抽選結果を保存できませんでした。以前の状態を保持しました。")
     }
 
     private func showError(_ message: String) {
@@ -312,12 +361,13 @@ struct GroupDetailView: View {
         return formatter.string(from: date)
     }
     
-    private func pastResultsForSameMembers() -> [[DrawResult]] {
-        let currentNames = Set(group.participants.map { $0.name })
+    private func pastResultsForSameMembers(as target: SavedGroup) throws -> [[DrawResult]] {
+        let currentNames = Set(target.group.participants.map { $0.name })
+        let groups = try target.context.fetch(FetchDescriptor<GiftGroup>())
 
-        return allGroups
+        return groups
             .filter { pastGroup in
-                pastGroup.id != group.id &&
+                pastGroup.id != target.group.id &&
                 !pastGroup.results.isEmpty &&
                 Set(pastGroup.participants.map { $0.name }) == currentNames
             }
