@@ -19,7 +19,9 @@ struct GroupDetailView: View {
     @State private var errorMessage = ""
     @State private var showingError = false
     @State private var allowPastDuplicate = false
-    //@State private var hasDrawn = false
+    @State private var confirmingRedraw = false
+    @State private var confirmingHistoryOverride = false
+
     private var hasDrawn: Bool {
         !group.results.isEmpty
     }
@@ -83,6 +85,18 @@ struct GroupDetailView: View {
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("抽選をやり直しますか？", isPresented: $confirmingRedraw) {
+            Button("キャンセル", role: .cancel) {}
+            Button("再抽選する") { validateAndDraw() }
+        } message: {
+            Text("共有済みのQRコードには、引き続き以前の結果が表示されます。")
+        }
+        .alert("過去と同じ組み合わせを許可しますか？", isPresented: $confirmingHistoryOverride) {
+            Button("キャンセル", role: .cancel) {}
+            Button("許可して抽選") { executeDraw(allowingHistory: true) }
+        } message: {
+            Text("試行上限までに候補が見つかりませんでした。ほかのグループの過去結果と同じ組み合わせも候補に含めます。")
+        }
         .alert("確認してください", isPresented: $showingError) {
             Button("OK") {}
         } message: {
@@ -108,28 +122,26 @@ struct GroupDetailView: View {
     private var actionArea: some View {
         VStack(spacing: 12) {
 
-            if !hasDrawn {
-                // 初期状態（抽選前）
+            Toggle(isOn: $allowPastDuplicate) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("過去と同じ組み合わせを許可")
+                        .font(.headline)
+                        .foregroundStyle(AppTheme.text(colorScheme))
 
-                Toggle(isOn: $allowPastDuplicate) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("過去と同じ組み合わせを許可")
-                            .font(.headline)
-                            .foregroundStyle(AppTheme.text(colorScheme))
-
-                        Text("オンにすると過去の組み合わせも抽選対象になります")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.secondaryText(colorScheme))
-                    }
+                    Text("オンにすると過去の組み合わせも抽選対象になります")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.secondaryText(colorScheme))
                 }
-                .tint(AppTheme.green(colorScheme))
-                .padding(18)
-                .background(AppTheme.card(colorScheme))
-                .clipShape(RoundedRectangle(cornerRadius: 22))
-                .padding(.horizontal, 20)
+            }
+            .tint(AppTheme.green(colorScheme))
+            .padding(18)
+            .background(AppTheme.card(colorScheme))
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .padding(.horizontal, 20)
 
+            if !hasDrawn {
                 Button {
-                    executeDraw()
+                    validateAndDraw()
                 } label: {
                     HStack {
                         Spacer()
@@ -145,13 +157,9 @@ struct GroupDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 20)
-            }
-
-            else {
-                // 抽選後
-
+            } else {
                 Button {
-                    resetDraw()
+                    confirmingRedraw = true
                 } label: {
                     HStack {
                         Spacer()
@@ -245,32 +253,49 @@ struct GroupDetailView: View {
             return
         }
 
-        executeDraw()
+        if hasDrawn && names.count == 2 {
+            showError("参加者が2人の場合、交換の組み合わせは1通りです。現在の結果を保持します。")
+            return
+        }
+
+        executeDraw(allowingHistory: allowPastDuplicate)
     }
 
-    private func executeDraw() {
-        do {
-            let previous = group.results
-            let blocked = allowPastDuplicate ? [] : pastResultsForSameMembers()
+    private func executeDraw(allowingHistory: Bool) {
+        let previous = group.results
+        let blocked = allowingHistory ? [] : pastResultsForSameMembers()
+        let newResults: [DrawResult]
 
-            let newResults = try DrawEngine.draw(
+        do {
+            newResults = try DrawEngine.draw(
                 participants: group.participants,
                 previousResults: previous,
                 blockedResults: blocked
             )
-
-            group.results.removeAll()
-            group.results.append(contentsOf: newResults)
-
-            try modelContext.save()
-
-            //hasDrawn = true   // ←追加
-
+        } catch DrawError.failedToDraw where !blocked.isEmpty {
+            confirmingHistoryOverride = true
+            return
         } catch {
-            retryDrawAllowingPastDuplicate()
+            showError(error.localizedDescription)
+            return
+        }
+
+        for result in newResults {
+            modelContext.insert(result)
+        }
+        group.results = newResults
+
+        do {
+            try modelContext.save()
+        } catch {
+            group.results = previous
+            for result in newResults {
+                modelContext.delete(result)
+            }
+            showError("抽選結果を保存できませんでした。以前の状態を保持しました。")
         }
     }
-    
+
     private func showError(_ message: String) {
         errorMessage = message
         showingError = true
@@ -287,27 +312,6 @@ struct GroupDetailView: View {
         return formatter.string(from: date)
     }
     
-    private func redraw() {
-        do {
-            let previous = group.results
-            let blocked = allowPastDuplicate ? [] : pastResultsForSameMembers()
-
-            let newResults = try DrawEngine.draw(
-                participants: group.participants,
-                previousResults: previous,
-                blockedResults: blocked
-            )
-
-            group.results.removeAll()
-            group.results.append(contentsOf: newResults)
-
-            try modelContext.save()
-
-        } catch {
-            retryRedrawAllowingPastDuplicate()
-        }
-    }
-    
     private func pastResultsForSameMembers() -> [[DrawResult]] {
         let currentNames = Set(group.participants.map { $0.name })
 
@@ -318,55 +322,5 @@ struct GroupDetailView: View {
                 Set(pastGroup.participants.map { $0.name }) == currentNames
             }
             .map { $0.results }
-    }
-    
-    private func retryDrawAllowingPastDuplicate() {
-        do {
-            let newResults = try DrawEngine.draw(
-                participants: group.participants,
-                blockedResults: []
-            )
-
-            group.results.removeAll()
-            group.results.append(contentsOf: newResults)
-
-            try modelContext.save()
-
-            //hasDrawn = true
-            
-            showError("過去と違う組み合わせが作れなかったため、過去重複を許可して抽選しました。")
-
-        } catch {
-            showError(error.localizedDescription)
-        }
-    }
-
-    private func retryRedrawAllowingPastDuplicate() {
-        do {
-            let previous = group.results
-
-            let newResults = try DrawEngine.draw(
-                participants: group.participants,
-                previousResults: previous,
-                blockedResults: []
-            )
-
-            group.results.removeAll()
-            group.results.append(contentsOf: newResults)
-
-            try modelContext.save()
-            
-            //hasDrawn = true
-
-            showError("過去と違う組み合わせが作れなかったため、過去重複を許可して再抽選しました。")
-
-        } catch {
-            showError(error.localizedDescription)
-        }
-    }
-    
-    private func resetDraw() {
-        //hasDrawn = false
-        group.results.removeAll()
     }
 }

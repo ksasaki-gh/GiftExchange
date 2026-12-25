@@ -16,7 +16,7 @@ enum DrawError: LocalizedError {
         case .notEnoughParticipants:
             return "参加者は2人以上必要です。"
         case .failedToDraw:
-            return "抽選に失敗しました。もう一度お試しください。"
+            return "試行上限までに条件を満たす組み合わせが見つかりませんでした。もう一度お試しください。"
         }
     }
 }
