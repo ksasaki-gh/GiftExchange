@@ -16,12 +16,25 @@ struct CreateGroupView: View {
     @Query(sort: \GiftGroup.eventDate, order: .reverse) private var pastGroups: [GiftGroup]
     
     @State private var groupName = ""
-    @State private var eventDate = Date()
+    @State private var initialEventDate: Date
+    @State private var eventDate: Date
+    @State private var pendingEventDate: Date
     @State private var budgetText = ""
-    @State private var participants: [ParticipantDraft] = [
-        ParticipantDraft(),
-        ParticipantDraft()
-    ]
+    @State private var participants: [ParticipantDraft] = []
+    @State private var editingParticipant: ParticipantDraft?
+    @State private var confirmingDiscard = false
+
+    init() {
+        let today = Date()
+        _initialEventDate = State(initialValue: today)
+        _eventDate = State(initialValue: today)
+        _pendingEventDate = State(initialValue: today)
+    }
+
+    private var hasChanges: Bool {
+        !groupName.isEmpty || !budgetText.isEmpty || !participants.isEmpty ||
+            !Calendar.current.isDate(eventDate, inSameDayAs: initialEventDate)
+    }
 
     @State private var errorMessage = ""
     @State private var showingError = false
@@ -81,6 +94,7 @@ struct CreateGroupView: View {
                             Divider().padding(.leading, 52)
 
                             Button {
+                                pendingEventDate = eventDate
                                 showingDatePicker = true
                             } label: {
                                 HStack(spacing: 14) {
@@ -146,49 +160,18 @@ struct CreateGroupView: View {
                             .buttonStyle(.plain)
                         }
                         
-                        AppCard {
-                            ForEach(participants.indices, id: \.self) { index in
-                                let participant = participants[index]
-                                NavigationLink {
-                                    ParticipantEditorView(participant: $participants[index])
-                                } label: {
-                                    HStack {
-                                        NavigationLink {
-                                            ParticipantEditorView(participant: $participants[index])
-                                        } label: {
-                                            HStack {
-                                                VStack(alignment: .leading, spacing: 4) {
-                                                    Text(participant.name.isEmpty ? "名前未入力" : participant.name)
-                                                        .foregroundStyle(AppTheme.text(colorScheme))
+                        if participants.isEmpty {
+                            Text("参加者を2人以上追加してください。")
+                                .foregroundStyle(AppTheme.secondaryText(colorScheme))
+                                .padding(.horizontal, 20)
+                        } else {
+                            AppCard {
+                                ForEach(participants) { participant in
+                                    participantRow(participant)
 
-                                                    Text("持参：\(participant.broughtGenre.isEmpty ? "未入力" : participant.broughtGenre)")
-                                                        .font(.caption)
-                                                        .foregroundStyle(AppTheme.secondaryText(colorScheme))
-                                                }
-
-                                                Spacer()
-
-                                                Image(systemName: "chevron.right")
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
-
-                                        // ←追加（削除ボタン）
-                                        Button {
-                                            participants.remove(at: index)
-                                        } label: {
-                                            Image(systemName: "minus.circle.fill")
-                                                .foregroundStyle(participants.count <= 2 ? .gray : .red)
-                                        }
-                                        .disabled(participants.count <= 2)
+                                    if participant.id != participants.last?.id {
+                                        Divider().padding(.leading, 16)
                                     }
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 14)
-                                }
-                                .buttonStyle(.plain)
-
-                                if participant.id != participants.last?.id {
-                                    Divider().padding(.leading, 16)
                                 }
                             }
                         }
@@ -197,7 +180,8 @@ struct CreateGroupView: View {
                             "参加者を追加",
                             color: AppTheme.green(colorScheme)
                         ) {
-                            participants.append(ParticipantDraft())
+                            focusedField = nil
+                            editingParticipant = ParticipantDraft()
                         }
                         .padding(.horizontal, 20)
                         .padding(.top, 6)
@@ -211,7 +195,22 @@ struct CreateGroupView: View {
             } message: {
                 Text(errorMessage)
             }
-            .sheet(isPresented: $showingCopySheet) {//v1.1
+            .alert("入力内容を破棄しますか？", isPresented: $confirmingDiscard) {
+                Button("入力を続ける", role: .cancel) {}
+                Button("破棄する", role: .destructive) { dismiss() }
+            } message: {
+                Text("入力したグループ情報と参加者情報は保存されません。")
+            }
+            .sheet(item: $editingParticipant) { participant in
+                ParticipantEditorView(participant: participant) { confirmed in
+                    if let index = participants.firstIndex(where: { $0.id == confirmed.id }) {
+                        participants[index] = confirmed
+                    } else {
+                        participants.append(confirmed)
+                    }
+                }
+            }
+            .sheet(isPresented: $showingCopySheet) {
                 CopyParticipantsView(
                     pastGroups: pastGroups,
                     onCopy: { copiedParticipants in
@@ -234,7 +233,7 @@ struct CreateGroupView: View {
                     VStack {
                         DatePicker(
                             "開催日",
-                            selection: $eventDate,
+                            selection: $pendingEventDate,
                             displayedComponents: .date
                         )
                         .datePickerStyle(.graphical)
@@ -242,11 +241,13 @@ struct CreateGroupView: View {
 
                         Spacer()
                     }
+                    .navigationBarHidden(false)
                     .navigationTitle("開催日を選択")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button("決定") {
+                                eventDate = pendingEventDate
                                 showingDatePicker = false
                             }
                             .fontWeight(.bold)
@@ -262,6 +263,45 @@ struct CreateGroupView: View {
                 .presentationDetents([.medium])
             }
         }
+        .interactiveDismissDisabled(hasChanges)
+    }
+
+    private func participantRow(_ participant: ParticipantDraft) -> some View {
+        HStack {
+            Button {
+                focusedField = nil
+                editingParticipant = participant
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(participant.name)
+                            .foregroundStyle(AppTheme.text(colorScheme))
+
+                        Text("持参：\(participant.broughtGenre.isEmpty ? "未入力" : participant.broughtGenre)")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryText(colorScheme))
+                    }
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                participants.removeAll { $0.id == participant.id }
+            } label: {
+                Image(systemName: "minus.circle.fill")
+                    .foregroundStyle(.red)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(participant.name)を削除")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
     }
 
     private var topBar: some View {
@@ -271,7 +311,11 @@ struct CreateGroupView: View {
                 color: AppTheme.card(colorScheme),
                 textColor: AppTheme.text(colorScheme)
             ) {
-                dismiss()
+                if hasChanges {
+                    confirmingDiscard = true
+                } else {
+                    dismiss()
+                }
             }
 
             Spacer()
@@ -392,7 +436,7 @@ struct CreateGroupView: View {
     
 }
 
-struct ParticipantDraft: Identifiable {
+struct ParticipantDraft: Identifiable, Equatable {
     var id = UUID()
     var name = ""
     var broughtGenre = ""

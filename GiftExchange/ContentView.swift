@@ -90,9 +90,6 @@ struct ContentView: View {
             .sheet(isPresented: $showingCreate) {
                 CreateGroupView()
             }
-            .sheet(isPresented: $showingCreate) {
-                CreateGroupView()
-            }
             .alert("履歴を削除しますか？", isPresented: $showingDeleteAlert) {
                 Button("キャンセル", role: .cancel) {}
 

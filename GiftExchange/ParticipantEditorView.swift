@@ -24,11 +24,55 @@ let giftGenres = [
 ]
 
 struct ParticipantEditorView: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
-    @Binding var participant: ParticipantDraft
+    private let initialParticipant: ParticipantDraft
+    private let onConfirm: (ParticipantDraft) -> Void
+    @State private var participant: ParticipantDraft
+    @State private var confirmingDiscard = false
+    @State private var showingNameError = false
+
+    init(participant: ParticipantDraft, onConfirm: @escaping (ParticipantDraft) -> Void) {
+        initialParticipant = participant
+        self.onConfirm = onConfirm
+        _participant = State(initialValue: participant)
+    }
+
+    private var hasChanges: Bool {
+        participant != initialParticipant
+    }
 
     var body: some View {
+        form
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack {
+                    Button("キャンセル") {
+                        if hasChanges {
+                            confirmingDiscard = true
+                        } else {
+                            dismiss()
+                        }
+                    }
+                    Spacer()
+                    Button("決定") { confirm() }
+                        .fontWeight(.bold)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .background(AppTheme.background(colorScheme))
+            }
+            .interactiveDismissDisabled(hasChanges)
+            .alert("入力内容を破棄しますか？", isPresented: $confirmingDiscard) {
+                Button("入力を続ける", role: .cancel) {}
+                Button("破棄する", role: .destructive) { dismiss() }
+            }
+            .alert("名前を入力してください。", isPresented: $showingNameError) {
+                Button("OK", role: .cancel) {}
+            }
+    }
+
+    private var form: some View {
         ZStack {
             AppTheme.background(colorScheme)
                 .ignoresSafeArea()
@@ -36,11 +80,9 @@ struct ParticipantEditorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("参加者入力")
-                        .font(.largeTitle)
-                        .bold()
+                        .font(.largeTitle.bold())
                         .foregroundStyle(AppTheme.text(colorScheme))
                         .padding(.horizontal, 20)
-                        .padding(.top, 16)
 
                     AppSectionHeader(
                         title: "参加者",
@@ -92,11 +134,21 @@ struct ParticipantEditorView: View {
                         )
                     }
                 }
+                .padding(.top, 16)
                 .padding(.bottom, 30)
             }
         }
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func confirm() {
+        let name = participant.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            showingNameError = true
+            return
+        }
+        participant.name = name
+        onConfirm(participant)
+        dismiss()
     }
 
     private func inputRow(
