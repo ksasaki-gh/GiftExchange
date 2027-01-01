@@ -14,6 +14,8 @@ struct ContentView: View {
 
     @Query(sort: \GiftGroup.eventDate, order: .reverse) private var groups: [GiftGroup]
 
+    private static let privacyPolicyURL = URL(string: "https://ksasaki-gh.github.io/prekuji/privacy.html")
+
     @State private var showingCreate = false
 
     @State private var deletingGroup: GiftGroup?
@@ -62,6 +64,17 @@ struct ContentView: View {
                         .buttonStyle(.plain)
                         .padding(.horizontal, 20)
                         
+                        if let url = Self.privacyPolicyURL {
+                            Link(destination: url) {
+                                Label("プライバシーポリシー", systemImage: "hand.raised")
+                                    .font(.footnote)
+                                    .frame(minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .padding(.horizontal, 20)
+                            .accessibilityHint("ブラウザで開きます")
+                        }
+
                         if groups.isEmpty {
                             emptyView
                         } else {
