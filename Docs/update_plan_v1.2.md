@@ -578,3 +578,40 @@ STEP03.8.1の変更は本管理文書のみ。本番広告、ATT、AdMob、Dango
 
 - 広告なしのVer.1.2公開を先行する。既存の広告実装を戻すのは広告開発ブランチで行う。公式テスト広告と本番承認フラグを維持し、Device IDの追跡用途、年齢不明・対象地域の停止、拒否・撤回後の制限、欧州メッセージのパートナー数差、広告情報・報告の実機確認、申告・日英ポリシー・最終アーカイブの整合はVer.1.2.1で解消する。 `app-ads.txt` の所有権確認とAdMob配信準備審査も広告導入の確認項目として引き継ぐ。
 - 共通標準には、広告あり／なしの製品スコープ分離、バイナリとパッケージ除外の確認、版・アーカイブとポリシーの対応、テスト用識別子と同意信号の保護、ローカルと公開の証拠の記録を含める。DangoStackへは、広告導入の評価と提供する機能に応じた確認手順を別工程で展開し、今回のリリース分離に伴うサイト・アカウント共通設定の変更は行わない。
+
+## STEP04 公開情報確定・最終ビルド
+
+基点は広告なしの `release/prekuji-v1.2`、製品コミット `24b567b`。STEP03.10のビルド、更新、抽選、履歴、QR、ポリシーリンクの検証を再利用した。製品コード、抽選ロジック、保存・QR形式、広告開発側は変更しない。
+
+### Required Reason API・配布成果物
+
+- **Required Reason APIは対象使用を検出せず**。Appleの対象カテゴリであるファイルタイムスタンプ、起動時刻、空き容量、アクティブなキーボード、UserDefaultsについて、本体ソースとRelease実行ファイルの参照シンボルを確認。アプリ内の第三者フレームワークもなく、プライバシーマニフェストを追加する必要はないと判断。STEP03.10でOrganizerに統合レポートの生成対象なしと表示された結果と整合する。 [AppleのRequired Reason API](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)
+- **ビルド番号4は使用可能と判断**。App Store Connectのプレくじ（App Store ID `6767099150`）で、iOS 1.2は「提出準備中」。TestFlightの「ビルドのアップロード」には1.1（3）、1.0（2）、1.0（1）の3件があり、1.2またはビルド4の登録・処理中は見当たらなかった。1.2（4）を維持し、管理画面は読み取りのみ。 [Appleのビルドとメタデータの確認手順](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata)
+- **App Store配布用書き出し PASS**。2026年12月31日の `GiftExchange-1.2-4-STEP0310-NoAds.xcarchive` を再利用し、Xcodeの `-exportArchive` で `method=app-store-connect`、`destination=export`、ビルド番号の自動管理なしで書き出した。アーカイブ自体は開発署名、エクスポートしたIPAはApple Distribution署名。署名検証に成功し、製品Bundle ID `com.develop.tokiwa.GiftExchange`、1.2（4）、最低iOS 17.0、App Store用プロビジョニング、`get-task-allow=false`、広告SDK・広告設定・ATT説明キーなしを確認した。
+- IPAは `~/Library/Application Support/KSasaki Apps/Prekuji/Private/GiftExchange-1.2-4-STEP04-AppStore.ipa`。SHA-256 `9edac5f47ceee5170d5076072136dc9b517652e28845d73c64c0a89403b9d073`。TestFlightへのアップロードとApple側でのビルド処理は未実施。
+
+### 日英ポリシー公開と公開後確認
+
+2027年1月1日（JST）を改定日として、サイトの `prekuji/privacy.html` のみを `e64d97c` までmainに早送りし、サイトmainをpushした。Pagesの公開は同日09:17:31 JSTに完了。Ver.1.1／Ver.1.2公開版が広告配信、広告同意管理、外部利用状況解析を使用しないことを日英で記載し、KSasaki Apps、問い合わせ先、端末内保存・QR共有・削除の説明を維持。 [公開ポリシー](https://ksasaki-gh.github.io/prekuji/privacy.html) [公開コミット](https://github.com/ksasaki-gh/ksasaki-gh.github.io/commit/e64d97cac5cf6e049e1a55174a4630f14a381c7e)
+
+公開後、ポリシー・サポートはHTTP 200。ポリシー本文と改定日は公開コミットのバイトと一致し、日英両方とサポートページのメール宛先が `support@ksappworks.com` であることを確認した。テストメールは送信していない。DangoStackの紹介・ポリシー・サポート、旧ルートページ、`app-ads.txt` は公開前とバイト単位で一致。
+
+### App Store Connect入力内容
+
+| 欄 | 入力案・照合結果 |
+|---|---|
+| バージョン・ビルド | 1.2（4）。TestFlightで処理後、最終提出時にこのビルドを選ぶ。 |
+| アプリのプライバシー | 「このアプリからデータを収集しません」。現行公開申告と広告なしの提出候補に一致。 |
+| プライバシーポリシー・サポート・マーケティング | [ポリシー](https://ksasaki-gh.github.io/prekuji/privacy.html)、[サポート](https://ksasaki-gh.github.io/prekuji/support.html)、[紹介](https://ksasaki-gh.github.io/prekuji/)。現行入力と一致。 |
+| このバージョンの最新情報 | 「ホーム画面からプライバシーポリシーを確認できるようになりました。」 |
+| 審査メモ | 「Ver.1.2は広告を使用せず、広告SDKも含みません。ホームの『プライバシーポリシー』から公開ページを確認できます。QR読み取りはカメラを使用します。」 |
+
+### TestFlight実機確認チェックリスト
+
+1. 配布IPAをアップロードし、App Store Connectで **1.2（4）** の処理完了を確認する。必要なら輸出コンプライアンスを実態に沿って回答し、内部テスターに配布する。広告開発用の同番号の旧アーカイブを選ばない。
+2. 実機の公開版1.1（3）で試験用グループ、参加者、抽選結果を控え、アプリを削除せずTestFlight版へ更新する。対象のグループ、参加者、旧結果を開き、アプリ終了・再起動後も履歴が残ることを確認する。利用中のデータは削除しない。
+3. 試験用グループで抽選・再抽選し、結果の表示と履歴保存を確認する。既に共有されたQRには旧結果が残ることを考慮し、再抽選後の結果を確認する場合は新しいQRを表示する。
+4. 別の画面に結果QRを表示し、実機で読み取る。無効なQRでエラーを確認後、そのまま正常なQRを読む。カメラ拒否時の案内、再許可後の復帰、画面離脱後の停止を確認する。
+5. ホームに広告・同意フォームが表示されず、プライバシーポリシーリンクから日英ページ（改定日2027-01-01）が開くことを確認する。サポートメールの宛先を確認する。iOSのバージョン・機種・各判定を記録する。
+
+実機確認後に審査提出とアプリ本体のmainへのマージを判断する。アプリ本体のpush、審査提出、TestFlightアップロードは今回行っていない。
